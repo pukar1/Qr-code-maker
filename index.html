@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QR Code Generator</title>
+<meta name="claude:search" content="A simple QR code generator. Type any text or link and a QR code appears instantly; press Save to download it as a PNG image. Also known as a QR maker or QR creator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1b1f2a;--muted:#6b7280;--border:#d9dce5;--accent:#4f46e5;--accent-text:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141b;--card:#1b1e28;--text:#eceef4;--muted:#9aa1b2;--border:#2e3242;--accent:#8b85ff;--accent-text:#12141b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12141b;--card:#1b1e28;--text:#eceef4;--muted:#9aa1b2;--border:#2e3242;--accent:#8b85ff;--accent-text:#12141b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:24px 16px}
+main{width:100%;max-width:440px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.by{font-size:.85rem;font-weight:700;color:#fff;background:#4f46e5;border-radius:999px;padding:3px 10px;white-space:nowrap;display:inline-block;vertical-align:middle}
+p.sub{margin:0 0 20px;color:var(--muted);font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
+label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+textarea,select{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+textarea{resize:vertical;min-height:90px}
+textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{margin-top:14px}
+.preview{margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.qrbox{background:#fff;border-radius:12px;padding:10px;border:1px solid var(--border);width:100%;max-width:300px;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
+canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.empty{color:#888;font-size:.9rem;text-align:center;padding:20px}
+button{font:inherit;font-weight:600;background:var(--accent);color:var(--accent-text);border:0;border-radius:10px;padding:12px 22px;cursor:pointer;width:100%;max-width:300px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.msg{min-height:1.2em;font-size:.85rem;color:var(--muted);text-align:center;margin:0}
+</style>
+</head>
+<body>
+<main>
+  <h1>QR Code Generator <span class="by">By Pukar Thapa - Nepal</span></h1>
+  <p class="sub">Type text or a link, and your QR code appears instantly.</p>
+  <div class="card">
+    <label for="text">Text or URL</label>
+    <textarea id="text" placeholder="https://example.com" autofocus></textarea>
+    <div class="row">
+      <label for="ec">Error correction</label>
+      <select id="ec">
+        <option value="L">Low (smaller code)</option>
+        <option value="M" selected>Medium</option>
+        <option value="Q">Quartile</option>
+        <option value="H">High (more durable)</option>
+      </select>
+    </div>
+    <div class="preview">
+      <div class="qrbox"><canvas id="cv" width="300" height="300" hidden></canvas><div class="empty" id="empty"></div></div>
+      <button id="save" disabled>Save as PNG</button>
+      <p class="msg" id="msg"></p>
+    </div>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let ready = false;
+
+function draw(){
+  const text = $('text').value;
+  $('msg').textContent = '';
+  if(!text.trim()){ cv.hidden = true; $('empty').hidden = false; $('save').disabled = true; ready = false; return; }
+  try{
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const qr = qrcode(0, $('ec').value);
+    qr.addData(text); qr.make();
+    const n = qr.getModuleCount(), quiet = 4, cell = Math.max(4, Math.floor(1024 / (n + quiet*2)));
+    const size = (n + quiet*2) * cell;
+    cv.width = cv.height = size;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,size,size);
+    ctx.fillStyle = '#000000';
+    for(let r=0;r<n;r++) for(let c=0;c<n;c++) if(qr.isDark(r,c)) ctx.fillRect((c+quiet)*cell,(r+quiet)*cell,cell,cell);
+    cv.hidden = false; $('empty').hidden = true; $('save').disabled = false; ready = true;
+  }catch(e){
+    cv.hidden = true; $('empty').hidden = false; $('empty').textContent = 'That text is too long for a QR code.';
+    $('save').disabled = true; ready = false;
+  }
+}
+
+$('text').addEventListener('input', () => { $('empty').textContent = ''; draw(); });
+$('ec').addEventListener('change', draw);
+
+$('save').addEventListener('click', async () => {
+  if(!ready) return;
+  const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+  let dl = null;
+  try{ dl = await claude.use('downloads'); }catch(e){}
+  if(!dl){ $('msg').textContent = 'Saving isn’t available in this view. Right-click or long-press the QR code to save it.'; return; }
+  try{
+    await dl.save({ filename: 'qrcode.png', data: blob });
+    $('msg').textContent = 'Saved!';
+  }catch(e){
+    $('msg').textContent = e && e.code === 'declined' ? 'Save cancelled.' : 'Couldn’t save the file. Please try again.';
+  }
+});
+</script>
+</body>
+</html>
